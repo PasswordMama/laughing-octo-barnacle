@@ -1,0 +1,37 @@
+name: build
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract mod zip
+        run: |
+          shopt -s nullglob
+          zips=(*.zip)
+          if [ ${#zips[@]} -ne 1 ]; then
+            echo "::error::Keep exactly one .zip in the repository root (found ${#zips[@]})"
+            exit 1
+          fi
+          unzip -q "${zips[0]}" -d extracted
+          gradle_file=$(find extracted -name build.gradle | head -n 1)
+          if [ -z "$gradle_file" ]; then
+            echo "::error::No build.gradle inside ${zips[0]}"
+            exit 1
+          fi
+          echo "MOD_DIR=$(dirname "$gradle_file")" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '4.10.3'
+      - name: Build
+        working-directory: ${{ env.MOD_DIR }}
+        run: gradle build --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: farmtycoon-jar
+          path: ${{ env.MOD_DIR }}/build/libs/*.jar
+          if-no-files-found: error
